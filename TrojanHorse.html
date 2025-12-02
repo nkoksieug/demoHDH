@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo Trojan Horse - Security Class</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1a1a1a;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        header {
+            background-color: #0d0d0d;
+            padding: 15px;
+            text-align: center;
+            border-bottom: 2px solid #333;
+            z-index: 10;
+        }
+
+        h1 { margin: 0; font-size: 1.2rem; color: #00ffcc; }
+        p.subtitle { margin: 5px 0 0; font-size: 0.9rem; color: #888; }
+
+        .main-container {
+            display: flex;
+            flex: 1;
+            position: relative;
+        }
+
+        /* --- PHẦN 1: GIAO DIỆN NGƯỜI DÙNG (NẠN NHÂN) --- */
+        .victim-zone {
+            flex: 1;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            border-right: 5px solid #000;
+        }
+
+        .fake-app-window {
+            background: white;
+            padding: 40px;
+            border-radius: 8px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            width: 320px;
+            text-align: center;
+            border: 1px solid #ccc;
+        }
+
+        .fake-app-window h2 { color: #333; margin-bottom: 10px; }
+        .fake-app-window p { color: #666; font-size: 0.9rem; margin-bottom: 20px; }
+        
+        .input-group { margin-bottom: 15px; text-align: left; }
+        .input-group label { display: block; font-size: 0.8rem; color: #555; margin-bottom: 5px; }
+        .input-group input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            box-sizing: border-box; /* Quan trọng để không bị vỡ layout */
+        }
+
+        .btn-login {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            width: 100%;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+        .btn-login:hover { background-color: #0056b3; }
+
+        .victim-label {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0,0,0,0.1);
+            color: #333;
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+
+        /* --- PHẦN 2: GIAO DIỆN HACKER --- */
+        .hacker-zone {
+            flex: 1;
+            background-color: #0f0f0f;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            font-family: 'Courier New', Courier, monospace;
+            position: relative;
+        }
+
+        .terminal {
+            border: 1px solid #00ff00;
+            padding: 15px;
+            height: 100%;
+            overflow-y: auto;
+            color: #00ff00;
+            background: black;
+            box-shadow: inset 0 0 20px rgba(0, 255, 0, 0.2);
+        }
+
+        .log-entry { margin-bottom: 5px; border-bottom: 1px solid #004400; padding-bottom: 2px;}
+        .log-time { color: #008800; margin-right: 10px; }
+        .log-data { color: #fff; font-weight: bold; }
+        .highlight { color: #ff0055; font-weight: bold; }
+
+        .hacker-label {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: #00ff00;
+            color: black;
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+
+        /* --- PHẦN 3: CANVAS (DÂY MẠNG ẢO) --- */
+        #networkCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* Để chuột có thể click xuyên qua canvas vào form */
+            z-index: 5;
+        }
+
+        .status-bar {
+            background: #333;
+            padding: 5px 15px;
+            font-size: 0.8rem;
+            display: flex;
+            justify-content: space-between;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>DEMO: TROJAN HORSE & KEYLOGGING</h1>
+        <p class="subtitle">Môn: Hệ điều hành - Chương 16: Security</p>
+    </header>
+
+    <div class="main-container">
+        <canvas id="networkCanvas"></canvas>
+
+        <!-- KHU VỰC NẠN NHÂN (Giao diện giả mạo) -->
+        <div class="victim-zone">
+            <div class="victim-label">USER VIEW (Giao diện người dùng)</div>
+            
+            <div class="fake-app-window">
+                <div style="margin-bottom: 15px;">
+                    <!-- Icon Windows đơn giản -->
+                    <svg width="40" height="40" viewBox="0 0 88 88" fill="none">
+                        <path d="M0 12.402L35.654 7.37201V42.323H0V12.402ZM46.69 5.79901L88 0V42.323H46.69V5.79901ZM0 49.294H35.654V83.37L0 78.49V49.294ZM46.69 49.294H88V88L46.69 82.051V49.294Z" fill="#0078D7"/>
+                    </svg>
+                </div>
+                <h2>System Update Required</h2>
+                <p>Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại để tiếp tục cập nhật bảo mật.</p>
+                
+                <form onsubmit="event.preventDefault(); fakeLogin();">
+                    <div class="input-group">
+                        <label>Tên đăng nhập (Username)</label>
+                        <input type="text" id="username" placeholder="admin">
+                    </div>
+                    <div class="input-group">
+                        <label>Mật khẩu (Password)</label>
+                        <input type="password" id="password" placeholder="Nhập mật khẩu...">
+                    </div>
+                    <button class="btn-login">Đăng nhập</button>
+                </form>
+                <p id="login-msg" style="color: red; margin-top: 10px; display: none;">
+                    Sai mật khẩu! Vui lòng thử lại.
+                </p>
+            </div>
+        </div>
+
+        <!-- KHU VỰC HACKER (Server thu thập dữ liệu) -->
+        <div class="hacker-zone">
+            <div class="hacker-label">ATTACKER VIEW (Máy chủ Hacker)</div>
+            <div class="terminal" id="hackerConsole">
+                <div>> Listening on port 8080...</div>
+                <div>> Trojan "SystemUpdate.exe" deployed...</div>
+                <div>> Waiting for victim input...</div>
+                <br>
+            </div>
+        </div>
+    </div>
+
+    <div class="status-bar">
+        <span id="connection-status">Connection: ESTABLISHED</span>
+        <span>Trojan Type: Spyware / Keylogger</span>
+    </div>
+
+    <script>
+        // Cấu hình Canvas
+        const canvas = document.getElementById('networkCanvas');
+        const ctx = canvas.getContext('2d');
+        let width, height;
+        
+        // Mảng chứa các gói tin đang bay
+        let packets = [];
+
+        // Resize canvas full màn hình
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Class gói tin (Packet)
+        class Packet {
+            constructor(char, x, y, targetX, targetY) {
+                this.char = char; // Ký tự bị ăn cắp
+                this.x = x;
+                this.y = y;
+                this.targetX = targetX;
+                this.targetY = targetY;
+                this.speed = 8 + Math.random() * 4; // Tốc độ bay
+                this.size = 14;
+                this.done = false;
+            }
+
+            update() {
+                const dx = this.targetX - this.x;
+                const dy = this.targetY - this.y;
+                const distance = Math.sqrt(dx*dx + dy*dy);
+
+                if (distance < this.speed) {
+                    this.done = true;
+                    // Khi gói tin đến đích -> Hiện lên màn hình Hacker
+                    logToHackerConsole(this.char);
+                } else {
+                    this.x += (dx / distance) * this.speed;
+                    this.y += (dy / distance) * this.speed;
+                }
+            }
+
+            draw() {
+                ctx.fillStyle = '#ff0055'; // Màu đỏ cảnh báo
+                ctx.font = 'bold 16px Courier New';
+                ctx.fillText(this.char, this.x, this.y);
+                
+                // Vẽ vệt mờ đằng sau
+                ctx.beginPath();
+                ctx.arc(this.x, this.y + 5, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        // Vòng lặp Animation
+        function animate() {
+            ctx.clearRect(0, 0, width, height);
+            
+            // Xử lý các gói tin
+            for (let i = 0; i < packets.length; i++) {
+                packets[i].update();
+                packets[i].draw();
+                if (packets[i].done) {
+                    packets.splice(i, 1);
+                    i--;
+                }
+            }
+            requestAnimationFrame(animate);
+        }
+        animate();
+
+        // --- LOGIC TROJAN ---
+
+        const passwordInput = document.getElementById('password');
+        const usernameInput = document.getElementById('username');
+        const hackerConsole = document.getElementById('hackerConsole');
+
+        // Hàm lấy tọa độ của Input (Nguồn)
+        function getInputCoords(element) {
+            const rect = element.getBoundingClientRect();
+            return {
+                x: rect.right - 20,
+                y: rect.top + rect.height / 2
+            };
+        }
+
+        // Hàm lấy tọa độ của Console (Đích)
+        function getConsoleCoords() {
+            const rect = hackerConsole.getBoundingClientRect();
+            return {
+                x: rect.left + 20,
+                y: rect.top + 50 + Math.random() * 200 // Random vị trí dọc theo console
+            };
+        }
+
+        // Sự kiện khi nạn nhân gõ phím
+        function handleKeyInput(e) {
+            // Bỏ qua các phím chức năng không in ra ký tự (như Shift, Ctrl)
+            if (e.key.length > 1) return; 
+
+            const source = getInputCoords(e.target);
+            const target = getConsoleCoords();
+
+            // Tạo hiệu ứng gói tin bay
+            packets.push(new Packet(e.key, source.x, source.y, target.x, target.y));
+        }
+
+        // Lắng nghe sự kiện gõ phím
+        passwordInput.addEventListener('keydown', handleKeyInput);
+        usernameInput.addEventListener('keydown', handleKeyInput);
+
+        // Hàm ghi log bên máy Hacker
+        function logToHackerConsole(char) {
+            const now = new Date();
+            const time = now.getHours() + ":" + now.getMinutes() + ":" + now.getSeconds();
+            
+            // Nếu là password thì ghi chú rõ
+            const isPassword = document.activeElement === passwordInput;
+            let content = isPassword ? `<span class="highlight">PASSWORD KEY: ${char}</span>` : `USERNAME KEY: ${char}`;
+
+            const div = document.createElement('div');
+            div.className = 'log-entry';
+            div.innerHTML = `<span class="log-time">[${time}]</span> ${content}`;
+            
+            hackerConsole.appendChild(div);
+            hackerConsole.scrollTop = hackerConsole.scrollHeight; // Auto scroll
+        }
+
+        // Giả lập hành vi đăng nhập thất bại
+        function fakeLogin() {
+            const msg = document.getElementById('login-msg');
+            
+            // Gửi toàn bộ thông tin lần cuối cho Hacker
+            const u = usernameInput.value;
+            const p = passwordInput.value;
+            
+            const div = document.createElement('div');
+            div.className = 'log-entry';
+            div.innerHTML = `<br><span class="log-time" style="color:yellow">!!! FULL SUBMISSION !!!</span><br>
+                             User: ${u}<br>
+                             Pass: <span class="highlight">${p}</span><br>
+                             -----------------------------`;
+            hackerConsole.appendChild(div);
+            hackerConsole.scrollTop = hackerConsole.scrollHeight;
+
+            // Hiển thị lỗi giả cho nạn nhân
+            setTimeout(() => {
+                msg.style.display = 'block';
+                passwordInput.value = ''; // Xóa mật khẩu để bắt nhập lại
+            }, 500);
+        }
+
+    </script>
+</body>
+</html>

@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo Sandboxing - Operating System Concepts</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* --- GIAO DIỆN TỐI (DARK THEME) --- */
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #181820; /* Màu nền tối dịu */
+            color: #e0e0e0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* HEADER */
+        header {
+            background-color: #20202a;
+            padding: 15px;
+            text-align: center;
+            border-bottom: 2px solid #333;
+            z-index: 10;
+            flex-shrink: 0;
+        }
+
+        h1 { margin: 0; color: #00ccff; font-size: 1.5rem; text-transform: uppercase; letter-spacing: 1px; }
+        .subtitle { font-size: 0.9rem; color: #aaa; margin-top: 5px; }
+        .ref-text { font-size: 0.8rem; color: #666; margin-top: 2px; font-style: italic; }
+
+        /* LAYOUT */
+        .container { display: flex; flex: 1; position: relative; overflow: hidden; }
+
+        /* SIDEBAR (CONTROLS) */
+        .controls {
+            width: 320px;
+            background: #20202a;
+            border-right: 1px solid #333;
+            padding: 20px;
+            display: flex; flex-direction: column; gap: 15px;
+            z-index: 20;
+            box-shadow: 5px 0 15px rgba(0,0,0,0.3);
+            overflow-y: auto;
+        }
+
+        .section-header {
+            color: #fff; border-bottom: 1px solid #444; padding-bottom: 5px; margin-bottom: 5px;
+            font-weight: bold; font-size: 1.1rem;
+        }
+        .desc { font-size: 0.8rem; color: #888; margin-bottom: 10px; line-height: 1.4; }
+
+        /* Permission Switches */
+        .perm-row {
+            display: flex; justify-content: space-between; align-items: center;
+            background: #2a2a35; padding: 10px 15px; border-radius: 6px; border: 1px solid #444;
+            margin-bottom: 8px;
+        }
+        .perm-label { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 0.9rem; }
+        .perm-label i { width: 20px; text-align: center; color: #aaa; }
+
+        /* Toggle Switch */
+        .switch { position: relative; display: inline-block; width: 40px; height: 20px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider {
+            position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #ff4444; transition: .3s; border-radius: 20px;
+        }
+        .slider:before {
+            position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px;
+            background-color: white; transition: .3s; border-radius: 50%;
+        }
+        input:checked + .slider { background-color: #00cc66; }
+        input:checked + .slider:before { transform: translateX(20px); }
+
+        /* Buttons */
+        .btn {
+            width: 100%; padding: 12px; border: none; border-radius: 4px;
+            cursor: pointer; font-weight: bold; font-family: inherit;
+            display: flex; align-items: center; justify-content: center; gap: 8px;
+            transition: 0.2s;
+        }
+        .btn:hover { opacity: 0.9; transform: translateY(-1px); }
+        .btn:active { transform: translateY(0); }
+        
+        .btn-spawn { background: linear-gradient(45deg, #ff9800, #f57c00); color: white; }
+        .btn-reset { background: #d32f2f; color: white; }
+
+        /* MAIN STAGE */
+        .stage {
+            flex: 1; position: relative;
+            background: radial-gradient(circle at center, #1a1a25 0%, #101015 100%);
+            display: flex; justify-content: center; align-items: center;
+            overflow: hidden;
+        }
+        
+        canvas { position: absolute; z-index: 5; }
+
+        .sandbox-label {
+            position: absolute; color: rgba(255,255,255,0.03);
+            font-size: 5rem; font-weight: 900; pointer-events: none; z-index: 1;
+            text-transform: uppercase; letter-spacing: 5px;
+        }
+
+        /* Resources */
+        .resource-node {
+            position: absolute; width: 100px; height: 60px;
+            background: #2a2a35; border: 2px solid #444; color: #777;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            border-radius: 8px; font-size: 0.8rem; font-weight: bold; z-index: 2;
+            transition: 0.3s; box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+        }
+        .resource-node i { font-size: 1.5rem; margin-bottom: 4px; }
+        
+        .resource-node.active { border-color: #00cc66; color: #00cc66; box-shadow: 0 0 15px rgba(0, 204, 102, 0.2); }
+        .resource-node.locked { border-color: #ff4444; color: #ff4444; opacity: 0.7; }
+        .resource-node.infected { background: #ff4444 !important; color: #fff !important; border-color: #fff !important; transform: scale(1.1); z-index: 100; }
+
+        /* LOG PANEL */
+        .terminal-panel {
+            width: 300px; background: #15151a; border-left: 1px solid #333;
+            display: flex; flex-direction: column; padding: 15px; z-index: 20;
+        }
+        .term-header { 
+            color: #00cc66; border-bottom: 1px solid #333; padding-bottom: 10px; margin-bottom: 10px; 
+            font-weight: bold; display: flex; justify-content: space-between; font-size: 0.9rem;
+        }
+        .term-content { flex: 1; overflow-y: auto; font-family: 'Consolas', monospace; font-size: 0.8rem; }
+        
+        .log-entry { margin-bottom: 6px; padding: 5px; border-radius: 3px; border-left: 3px solid transparent; background: #202028; animation: fadeIn 0.3s; }
+        .log-entry.allow { border-color: #00cc66; color: #88ffaa; }
+        .log-entry.block { border-color: #ff4444; color: #ff8888; }
+        .log-time { color: #555; margin-right: 5px; font-size: 0.7rem; }
+        
+        @keyframes fadeIn { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: translateX(0); } }
+
+        /* MODAL */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.6); z-index: 999; display: none;
+        }
+        .permission-modal {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: #252530; border: 2px solid #00ccff; padding: 25px; border-radius: 8px;
+            width: 320px; text-align: center; box-shadow: 0 0 30px rgba(0,204,255,0.3);
+        }
+        .modal-title { color: #00ccff; font-size: 1.2rem; font-weight: bold; margin-bottom: 15px; }
+        .modal-msg { color: #eee; margin-bottom: 20px; line-height: 1.5; }
+        .modal-actions { display: flex; gap: 10px; justify-content: center; }
+        .btn-modal { padding: 8px 20px; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; }
+        .btn-allow { background: #00cc66; color: white; }
+        .btn-deny { background: #ff4444; color: white; }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>DEMO: SANDBOXING</h1>
+        <div class="subtitle">Cơ chế Hộp Cát (Sandboxing Mechanism)</div>
+        <div class="ref-text">Tham khảo: Operating System Concepts (10th Ed) - Chapter 17.11.3</div>
+    </header>
+
+    <div class="container">
+        <!-- LEFT: CONTROLS -->
+        <div class="controls">
+            <div class="section-header">System Permissions</div>
+            <div class="desc">
+                Kiểm soát quyền truy cập tài nguyên. <br>
+                <span style="color:#00cc66">ON (Allow)</span>: Tiến trình được ra ngoài.<br>
+                <span style="color:#ff4444">OFF (Block)</span>: Tiến trình bị nhốt (Sandbox).
+            </div>
+
+            <div class="perm-row">
+                <div class="perm-label"><i class="fas fa-file-alt"></i> Filesystem</div>
+                <label class="switch"><input type="checkbox" id="perm-files"><span class="slider"></span></label>
+            </div>
+            <div class="perm-row">
+                <div class="perm-label"><i class="fas fa-globe"></i> Network</div>
+                <label class="switch"><input type="checkbox" id="perm-net"><span class="slider"></span></label>
+            </div>
+            <div class="perm-row">
+                <div class="perm-label"><i class="fas fa-camera"></i> Camera</div>
+                <label class="switch"><input type="checkbox" id="perm-cam"><span class="slider"></span></label>
+            </div>
+            <div class="perm-row">
+                <div class="perm-label"><i class="fas fa-microphone"></i> Microphone</div>
+                <label class="switch"><input type="checkbox" id="perm-mic"><span class="slider"></span></label>
+            </div>
+
+            <div class="section-header" style="margin-top: 20px;">Simulation</div>
+            <button class="btn btn-spawn" onclick="spawnProcess(1)">
+                <i class="fas fa-plus"></i> Thêm 1 Tiến trình (Process)
+            </button>
+            <button class="btn btn-spawn" onclick="spawnProcess(5)">
+                <i class="fas fa-layer-group"></i> Thêm 5 Tiến trình
+            </button>
+            <button class="btn btn-reset" onclick="resetSim()">
+                <i class="fas fa-redo"></i> Reset Hệ thống
+            </button>
+            <div id="maxWarning" style="color:#ff9800; font-size:0.8rem; text-align:center; display:none; margin-top:5px;">
+                ⚠️ Đạt giới hạn 15 tiến trình!
+            </div>
+        </div>
+
+        <!-- CENTER: STAGE -->
+        <div class="stage" id="stage">
+            <div class="sandbox-label">SANDBOX</div>
+            
+            <div class="resource-node" id="res-files"><i class="fas fa-file-alt"></i> FILES</div>
+            <div class="resource-node" id="res-net"><i class="fas fa-globe"></i> NET</div>
+            <div class="resource-node" id="res-cam"><i class="fas fa-camera"></i> CAM</div>
+            <div class="resource-node" id="res-mic"><i class="fas fa-microphone"></i> MIC</div>
+
+            <canvas id="simCanvas"></canvas>
+
+            <!-- POPUP HỎI QUYỀN -->
+            <div class="modal-overlay" id="modalOverlay">
+                <div class="permission-modal">
+                    <div class="modal-title"><i class="fas fa-shield-alt"></i> YÊU CẦU QUYỀN</div>
+                    <div class="modal-msg" id="modalMsg">
+                        Một ứng dụng trong Sandbox đang muốn truy cập CAMERA.
+                    </div>
+                    <div class="modal-actions">
+                        <button class="btn-modal btn-deny" onclick="resolvePermission(false)">CHẶN (Block)</button>
+                        <button class="btn-modal btn-allow" onclick="resolvePermission(true)">CHO PHÉP (Allow)</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT: LOGS -->
+        <div class="terminal-panel">
+            <div class="term-header">
+                <span><i class="fas fa-terminal"></i> SYSTEM LOGS</span>
+                <span onclick="clearLogs()" style="cursor:pointer; color:#666">Clear</span>
+            </div>
+            <div class="term-content" id="terminal"></div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+        const terminal = document.getElementById('terminal');
+        const stage = document.getElementById('stage');
+        const modalOverlay = document.getElementById('modalOverlay');
+        const modalMsg = document.getElementById('modalMsg');
+        const maxWarning = document.getElementById('maxWarning');
+
+        // CONFIGURATION
+        let width, height;
+        let box = { x: 0, y: 0, w: 300, h: 300 }; 
+        const PERMISSIONS = {
+            'files': false, 'net': false, 'cam': false, 'mic': false
+        };
+
+        let agents = [];
+        let particles = [];
+        let resources = {}; 
+        let isPaused = false;
+        let pendingAgentIndex = -1; 
+        let pendingResourceKey = '';
+        const MAX_AGENTS = 15;
+
+        function init() {
+            resize();
+            window.addEventListener('resize', resize);
+            updateResourcePositions();
+            
+            // Setup switches
+            ['files', 'net', 'cam', 'mic'].forEach(key => {
+                document.getElementById(`perm-${key}`).addEventListener('change', (e) => {
+                    PERMISSIONS[key] = e.target.checked;
+                    updateResourceVisuals();
+                    log(`SYSTEM: Quyền ${key.toUpperCase()} đã được ${e.target.checked ? 'CẤP' : 'THU HỒI'}`, e.target.checked ? 'allow' : 'block');
+                });
+            });
+
+            updateResourceVisuals();
+            animate();
+            log("Sandbox Enforcer initialized.", "allow");
+        }
+
+        function resize() {
+            width = canvas.width = stage.clientWidth;
+            height = canvas.height = stage.clientHeight;
+            box.w = 340; box.h = 340;
+            box.x = (width - box.w) / 2;
+            box.y = (height - box.h) / 2;
+            updateResourcePositions();
+        }
+
+        function updateResourcePositions() {
+            const gap = 80; 
+            const place = (id, side) => {
+                const el = document.getElementById(`res-${id}`);
+                const elW = 100, elH = 60;
+                let top, left;
+
+                if(side === 'top') { top = box.y - gap - elH; left = width/2 - elW/2; }
+                else if (side === 'bottom') { top = box.y + box.h + gap; left = width/2 - elW/2; }
+                else if (side === 'left') { top = height/2 - elH/2; left = box.x - gap - elW; }
+                else if (side === 'right') { top = height/2 - elH/2; left = box.x + box.w + gap; }
+
+                el.style.top = top + 'px'; el.style.left = left + 'px';
+                resources[id] = { x: left + elW/2, y: top + elH/2, el: el, side: side };
+            };
+            place('files', 'top'); place('net', 'right');
+            place('cam', 'left'); place('mic', 'bottom');
+        }
+
+        function updateResourceVisuals() {
+            for(let key in resources) {
+                const res = resources[key];
+                const isAllowed = PERMISSIONS[key];
+                res.el.className = `resource-node ${isAllowed ? 'active' : 'locked'}`;
+            }
+        }
+
+        // --- PERMISSION LOGIC ---
+        function askPermission(agentIndex, resourceKey) {
+            isPaused = true;
+            pendingAgentIndex = agentIndex;
+            pendingResourceKey = resourceKey;
+            
+            modalMsg.innerText = `Tiến trình PID:${agents[agentIndex].id} đang yêu cầu truy cập ${resourceKey.toUpperCase()}.\nBạn có cho phép không?`;
+            modalOverlay.style.display = 'block';
+        }
+
+        function resolvePermission(allow) {
+            modalOverlay.style.display = 'none';
+            isPaused = false;
+
+            if (allow) {
+                const key = pendingResourceKey;
+                // Mở cổng tạm thời
+                document.getElementById(`perm-${key}`).checked = true;
+                PERMISSIONS[key] = true;
+                updateResourceVisuals();
+                log(`USER: Cho phép truy cập ${key.toUpperCase()} (Tạm thời)`, 'allow');
+
+                // Tự động đóng sau 1.5s
+                setTimeout(() => {
+                    if (PERMISSIONS[key] === true) {
+                        document.getElementById(`perm-${key}`).checked = false;
+                        PERMISSIONS[key] = false;
+                        updateResourceVisuals();
+                        log(`SYSTEM: Đã tự động đóng ${key.toUpperCase()} để bảo mật`, 'block');
+                    }
+                }, 1500);
+            } else {
+                // Diệt process
+                if (agents[pendingAgentIndex]) {
+                    agents[pendingAgentIndex].die(true);
+                    log(`USER: Từ chối quyền ${pendingResourceKey.toUpperCase()}. Tiến trình bị hủy.`, 'block');
+                }
+            }
+            pendingAgentIndex = -1;
+        }
+
+        // --- AGENT CLASS ---
+        class Agent {
+            constructor() {
+                this.id = Math.floor(Math.random() * 9000) + 1000;
+                this.x = width/2; this.y = height/2;
+                this.radius = 6;
+                this.dead = false;
+                
+                const keys = Object.keys(resources);
+                this.targetKey = keys[Math.floor(Math.random() * keys.length)];
+                this.target = resources[this.targetKey];
+                
+                const angle = Math.atan2(this.target.y - this.y, this.target.x - this.x);
+                const speed = 3 + Math.random() * 2;
+                this.vx = Math.cos(angle) * speed;
+                this.vy = Math.sin(angle) * speed;
+            }
+
+            update(index) {
+                if(this.dead) return;
+
+                let nextX = this.x + this.vx;
+                let nextY = this.y + this.vy;
+                let hitWall = false;
+                let wallSide = '';
+
+                // Check boundaries (Inside -> Out)
+                if (this.y >= box.y && nextY < box.y) { 
+                    if (this.target.side === 'top' && !PERMISSIONS['files']) { hitWall = true; wallSide = 'files'; }
+                }
+                else if (this.y <= box.y + box.h && nextY > box.y + box.h) { 
+                    if (this.target.side === 'bottom' && !PERMISSIONS['mic']) { hitWall = true; wallSide = 'mic'; }
+                }
+                else if (this.x >= box.x && nextX < box.x) { 
+                    if (this.target.side === 'left' && !PERMISSIONS['cam']) { hitWall = true; wallSide = 'cam'; }
+                }
+                else if (this.x <= box.x + box.w && nextX > box.x + box.w) { 
+                    if (this.target.side === 'right' && !PERMISSIONS['net']) { hitWall = true; wallSide = 'net'; }
+                }
+
+                if (hitWall) {
+                    this.x -= this.vx * 2; // Step back
+                    this.y -= this.vy * 2;
+                    askPermission(index, wallSide);
+                } else {
+                    this.x += this.vx;
+                    this.y += this.vy;
+                }
+
+                // Reached Target
+                const dist = Math.hypot(this.x - this.target.x, this.y - this.target.y);
+                if (dist < 40) {
+                    this.dead = true;
+                    infectResource(this.targetKey);
+                    log(`SUCCESS: PID:${this.id} đã truy cập ${this.targetKey.toUpperCase()}`, 'allow');
+                }
+                
+                // Out of bounds cleanup
+                if (this.x < -100 || this.x > width+100 || this.y < -100 || this.y > height+100) this.dead = true;
+            }
+
+            die(explode) {
+                this.dead = true;
+                if(explode) createExplosion(this.x, this.y, '#ff4444', 10);
+            }
+
+            draw() {
+                if(this.dead) return;
+                ctx.fillStyle = '#ff9800';
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = 'white'; ctx.font = '10px sans-serif'; ctx.fillText(this.id, this.x + 8, this.y);
+            }
+        }
+
+        // --- HELPERS ---
+        function createExplosion(x, y, color, count) {
+            for(let i=0; i<count; i++) {
+                particles.push({ x: x, y: y, vx: (Math.random()-0.5)*5, vy: (Math.random()-0.5)*5, life: 1.0, color: color });
+            }
+        }
+
+        function spawnProcess(count) {
+            if (agents.length >= MAX_AGENTS) {
+                maxWarning.style.display = 'block';
+                setTimeout(() => maxWarning.style.display = 'none', 2000);
+                return;
+            }
+            for(let i=0; i<count; i++) {
+                if(agents.length < MAX_AGENTS) setTimeout(() => agents.push(new Agent()), i*150);
+            }
+        }
+
+        function infectResource(key) {
+            const res = resources[key];
+            res.el.classList.add('infected');
+            createExplosion(res.x, res.y, '#00cc66', 15);
+            setTimeout(() => res.el.classList.remove('infected'), 500);
+        }
+
+        function resetSim() {
+            agents = []; particles = [];
+            log("RESET: Đã xóa toàn bộ tiến trình.", 'allow');
+            ctx.clearRect(0, 0, width, height);
+        }
+
+        function clearLogs() { terminal.innerHTML = ''; }
+
+        function log(msg, type) {
+            const div = document.createElement('div');
+            div.className = `log-entry ${type}`;
+            div.innerHTML = `<span class="log-time">${new Date().toLocaleTimeString()}</span> ${msg}`;
+            terminal.insertBefore(div, terminal.firstChild);
+            if(terminal.children.length > 50) terminal.lastChild.remove();
+        }
+
+        function animate() {
+            if(!isPaused) {
+                ctx.clearRect(0, 0, width, height);
+
+                // Draw Sandbox
+                ctx.lineWidth = 2;
+                const drawWall = (x1, y1, x2, y2, key) => {
+                    const allowed = PERMISSIONS[key];
+                    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+                    ctx.strokeStyle = allowed ? '#444' : '#ff4444';
+                    ctx.lineWidth = allowed ? 1 : 3;
+                    if(allowed) ctx.setLineDash([5, 10]); else ctx.setLineDash([]);
+                    ctx.stroke(); ctx.setLineDash([]);
+                };
+                drawWall(box.x, box.y, box.x + box.w, box.y, 'files');
+                drawWall(box.x + box.w, box.y, box.x + box.w, box.y + box.h, 'net');
+                drawWall(box.x + box.w, box.y + box.h, box.x, box.y + box.h, 'mic');
+                drawWall(box.x, box.y + box.h, box.x, box.y, 'cam');
+
+                // Draw Locks
+                ctx.font = "16px FontAwesome"; ctx.fillStyle = "#ff4444"; ctx.textAlign = "center";
+                if(!PERMISSIONS['files']) ctx.fillText("\uf023", box.x + box.w/2, box.y + 20);
+                if(!PERMISSIONS['mic']) ctx.fillText("\uf023", box.x + box.w/2, box.y + box.h - 10);
+                if(!PERMISSIONS['cam']) ctx.fillText("\uf023", box.x + 20, box.y + box.h/2);
+                if(!PERMISSIONS['net']) ctx.fillText("\uf023", box.x + box.w - 20, box.y + box.h/2);
+
+                // Agents
+                for(let i=agents.length-1; i>=0; i--) {
+                    agents[i].update(i);
+                    agents[i].draw();
+                    if(agents[i].dead) agents.splice(i, 1);
+                }
+
+                // Particles
+                for(let i=particles.length-1; i>=0; i--) {
+                    let p = particles[i];
+                    p.x += p.vx; p.y += p.vy; p.life -= 0.05;
+                    ctx.globalAlpha = p.life; ctx.fillStyle = p.color;
+                    ctx.beginPath(); ctx.arc(p.x, p.y, 2, 0, Math.PI*2); ctx.fill();
+                    ctx.globalAlpha = 1;
+                    if(p.life <= 0) particles.splice(i, 1);
+                }
+            }
+            requestAnimationFrame(animate);
+        }
+
+        init();
+    </script>
+</body>
+</html>
