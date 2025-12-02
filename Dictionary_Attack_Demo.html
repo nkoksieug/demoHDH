@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo Tấn công Từ điển - Dictionary Attack</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Courier New', Courier, monospace;
+            background-color: #0d0d0d;
+            color: #0f0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh; /* Khóa chiều cao full màn hình */
+            overflow: hidden; /* Ẩn thanh cuộn của body */
+        }
+
+        header {
+            background-color: #1a1a1a;
+            padding: 15px;
+            text-align: center;
+            border-bottom: 2px solid #333;
+            flex-shrink: 0; /* Không cho header bị co lại */
+        }
+
+        h1 { margin: 0; font-size: 1.5rem; color: #ff4444; }
+        .subtitle { font-size: 0.9rem; color: #888; }
+
+        .container {
+            display: flex;
+            flex: 1;
+            padding: 20px;
+            gap: 20px;
+            height: 100%; /* Chiếm hết chiều cao còn lại */
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+
+        .panel {
+            flex: 1;
+            border: 1px solid #333;
+            background-color: #111;
+            border-radius: 5px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            overflow: hidden; /* Quan trọng: Ngăn panel bị vỡ khung */
+            height: 100%;
+        }
+
+        h2 {
+            color: #fff;
+            font-size: 1.1rem;
+            margin-top: 0;
+            border-bottom: 1px solid #333;
+            padding-bottom: 10px;
+            text-align: center;
+            flex-shrink: 0;
+        }
+
+        /* Victim Side */
+        .victim-form {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            align-items: center;
+            margin-top: 20px;
+            overflow-y: auto; /* Cho phép cuộn nếu form quá dài */
+        }
+
+        .input-group {
+            width: 100%;
+            max-width: 300px;
+        }
+
+        .input-group label {
+            display: block;
+            color: #aaa;
+            margin-bottom: 5px;
+        }
+
+        .input-group input {
+            width: 100%;
+            padding: 10px;
+            background: #222;
+            border: 1px solid #444;
+            color: #fff;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        .btn-set-pass {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            width: 100%;
+            max-width: 300px;
+            font-weight: bold;
+        }
+        .btn-set-pass:hover { background-color: #0056b3; }
+
+        #target-password-display {
+            margin-top: 20px;
+            color: #aaa;
+            font-size: 0.9rem;
+        }
+
+        /* Attacker Side */
+        .attack-controls {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 15px;
+            flex-shrink: 0;
+        }
+
+        .btn-attack {
+            background-color: #ff4444;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .btn-attack:disabled { background-color: #555; cursor: not-allowed; }
+
+        .dictionary-view {
+            flex: 1; /* Tự động chiếm không gian còn lại */
+            background: #000;
+            border: 1px solid #004400;
+            color: #008800;
+            padding: 10px;
+            overflow-y: auto; /* Quan trọng: Chỉ cuộn vùng này */
+            font-size: 0.9rem;
+            margin-bottom: 10px;
+            position: relative;
+            min-height: 0; /* Fix lỗi flexbox trên Firefox/Chrome cũ */
+        }
+
+        .word-attempt {
+            padding: 2px 5px;
+            display: flex;
+            justify-content: space-between;
+        }
+        .current-try { background-color: #333; color: #fff; }
+        .success-try { background-color: #004400; color: #0f0; font-weight: bold; border: 1px solid #0f0; }
+        .fail-try { color: #888; }
+
+        .stats-panel {
+            background: #222;
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 0.9rem;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            flex-shrink: 0; /* Không cho panel thống kê bị đẩy mất */
+        }
+
+        .stat-item span:last-child {
+            color: #fff;
+            font-weight: bold;
+            float: right;
+        }
+
+        /* Progress Bar */
+        .progress-container {
+            width: 100%;
+            background-color: #333;
+            border-radius: 4px;
+            height: 10px;
+            margin-top: 5px;
+            overflow: hidden;
+        }
+        
+        .progress-bar {
+            height: 100%;
+            background-color: #ff4444;
+            width: 0%;
+            transition: width 0.1s;
+        }
+
+        /* Message Overlay */
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            display: none;
+        }
+        .overlay h3 { color: #0f0; font-size: 2rem; margin-bottom: 10px; }
+        .overlay p { color: #fff; font-size: 1.2rem; }
+        .overlay .cracked-pass { color: #ff4444; font-size: 1.5rem; font-weight: bold; border: 2px dashed #ff4444; padding: 5px 15px; margin-top: 10px;}
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>DEMO: DICTIONARY ATTACK</h1>
+        <p class="subtitle">Môn: Hệ điều hành - Chương 16: Security</p>
+    </header>
+
+    <div class="container">
+        <!-- BẢNG NẠN NHÂN -->
+        <div class="panel">
+            <h2>TARGET SYSTEM (Hệ thống mục tiêu)</h2>
+            <div class="victim-form">
+                <p style="color: #ccc; text-align: center;">Đặt mật khẩu cho tài khoản 'admin' để thử nghiệm</p>
+                
+                <div class="input-group">
+                    <label>Mật khẩu người dùng (User Password)</label>
+                    <input type="text" id="userPassword" placeholder="Ví dụ: password123, admin, 123456..." value="123456">
+                </div>
+                
+                <button class="btn-set-pass" onclick="setTargetPassword()">🔒 Đặt Mật khẩu & Khóa hệ thống</button>
+                
+                <div id="target-password-display">
+                    Trạng thái: <span style="color: #0f0">Đang chờ thiết lập...</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- BẢNG HACKER -->
+        <div class="panel">
+            <h2>ATTACKER CONSOLE (Máy tấn công)</h2>
+            
+            <div class="attack-controls">
+                <button id="btnStart" class="btn-attack" onclick="startAttack()" disabled>▶ Bắt đầu Tấn công</button>
+                <button id="btnStop" class="btn-attack" onclick="stopAttack()" disabled style="background-color: #888;">⏹ Dừng</button>
+                <select id="speedControl" style="padding: 8px; background: #222; color: #fff; border: 1px solid #444;">
+                    <option value="500">Tốc độ: Chậm (Demo)</option>
+                    <option value="100">Tốc độ: Nhanh</option>
+                    <option value="10">Tốc độ: Siêu tốc (Real)</option>
+                </select>
+            </div>
+
+            <div class="dictionary-view" id="dictionaryLog">
+                <div style="color: #555; text-align: center; margin-top: 50px;">[Dictionary file not loaded]</div>
+            </div>
+
+            <div class="stats-panel">
+                <div class="stat-item"><span>Attempts:</span> <span id="attemptCount">0</span></div>
+                <div class="stat-item"><span>Speed:</span> <span id="speedDisplay">0 w/s</span></div>
+                <div class="stat-item"><span>Status:</span> <span id="statusDisplay" style="color: #888">IDLE</span></div>
+                <div class="stat-item" style="grid-column: span 2;">
+                    <span>Progress:</span>
+                    <div class="progress-container">
+                        <div class="progress-bar" id="progressBar"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="overlay" id="successOverlay">
+                <h3>PASSWORD CRACKED!</h3>
+                <p>Tìm thấy mật khẩu trong từ điển:</p>
+                <div class="cracked-pass" id="foundPassword">???</div>
+                <button class="btn-set-pass" style="margin-top: 20px; max-width: 150px;" onclick="resetDemo()">Thử lại</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // DANH SÁCH TỪ ĐIỂN GIẢ LẬP (Khoảng 100 từ phổ biến nhất)
+        const commonPasswords = [
+            "123456", "password", "123456789", "12345678", "12345", "111111", "1234567", "sunshine", "qwerty", "iloveyou",
+            "princess", "admin", "welcome", "aaaaaa", "123123", "666666", "monkey", "charlie", "mustang", "dragon",
+            "football", "baseball", "master", "michael", "jordan", "shadow", "superman", "secret", "harley", "batman",
+            "letmein", "trustno1", "login", "pass123", "test", "guest", "123", "000000", "1234", "money",
+            "hunter", "pussycat", "solo", "starwars", "freedom", "love", "baby", "angel", "cookie", "pokemon",
+            "matrix", "liverpool", "arsenal", "chelsea", "manutd", "soccer", "chelsea", "password123", "abc12345", "qwertyuiop",
+            "system", "root", "toor", "manager", "sysadmin", "default", "router", "cisco", "1234567890", "0123456789",
+            "hello", "world", "fuck", "shit", "bitch", "whatever", "nothing", "ninja", "killer", "hacker"
+        ];
+
+        // Thêm một số từ ngẫu nhiên để làm đầy danh sách
+        for(let i=0; i<5000; i++) {
+            commonPasswords.push("pass" + Math.floor(Math.random() * 10000));
+        }
+
+        let targetPassword = "";
+        let isAttacking = false;
+        let attackInterval = null;
+        let currentIndex = 0;
+        let startTime = 0;
+
+        const userPassInput = document.getElementById('userPassword');
+        const dictionaryLog = document.getElementById('dictionaryLog');
+        const attemptCount = document.getElementById('attemptCount');
+        const statusDisplay = document.getElementById('statusDisplay');
+        const speedDisplay = document.getElementById('speedDisplay');
+        const progressBar = document.getElementById('progressBar');
+        const btnStart = document.getElementById('btnStart');
+        const btnStop = document.getElementById('btnStop');
+        const successOverlay = document.getElementById('successOverlay');
+        const foundPasswordDisplay = document.getElementById('foundPassword');
+        const targetStatus = document.getElementById('target-password-display');
+
+        function setTargetPassword() {
+            const val = userPassInput.value.trim();
+            if(!val) {
+                alert("Vui lòng nhập mật khẩu!");
+                return;
+            }
+            targetPassword = val;
+            
+            // Khóa input
+            userPassInput.disabled = true;
+            document.querySelector('.btn-set-pass').disabled = true;
+            
+            targetStatus.innerHTML = `Mật khẩu đã được lưu (Hash: <span style="color:#fff">********</span>). <span style="color:#0f0">Sẵn sàng tấn công!</span>`;
+            
+            // Kích hoạt nút tấn công
+            btnStart.disabled = false;
+            
+            // Load danh sách từ điển vào view (giả lập load file)
+            dictionaryLog.innerHTML = `<div style="color: yellow; padding: 5px;">> Loaded "rockyou.txt" (reduced version)...</div>`;
+            // Thêm mật khẩu người dùng vào vị trí ngẫu nhiên trong từ điển nếu chưa có (để demo thành công)
+            // Trong thực tế, nếu mật khẩu mạnh không có trong từ điển thì sẽ thất bại.
+            if (!commonPasswords.includes(targetPassword)) {
+                 // 50% cơ hội chèn vào để demo tìm thấy, hoặc để người dùng tự trải nghiệm thất bại
+                 // Để demo này thú vị, ta sẽ chèn nó vào vị trí ngẫu nhiên khoảng giữa
+                 const randomPos = Math.floor(Math.random() * 100) + 10; 
+                 commonPasswords.splice(randomPos, 0, targetPassword);
+            }
+        }
+
+        function startAttack() {
+            isAttacking = true;
+            btnStart.disabled = true;
+            btnStop.disabled = false;
+            document.getElementById('speedControl').disabled = true;
+            
+            statusDisplay.textContent = "RUNNING";
+            statusDisplay.style.color = "#0f0";
+            startTime = Date.now();
+            
+            const speed = parseInt(document.getElementById('speedControl').value);
+            
+            attackInterval = setInterval(tryNextPassword, speed);
+        }
+
+        function stopAttack() {
+            isAttacking = false;
+            clearInterval(attackInterval);
+            btnStart.disabled = false;
+            btnStop.disabled = true;
+            document.getElementById('speedControl').disabled = false;
+            statusDisplay.textContent = "STOPPED";
+            statusDisplay.style.color = "red";
+        }
+
+        function tryNextPassword() {
+            if (currentIndex >= commonPasswords.length) {
+                stopAttack();
+                statusDisplay.textContent = "FAILED";
+                alert("Tấn công thất bại! Mật khẩu không có trong từ điển.");
+                return;
+            }
+
+            const currentPass = commonPasswords[currentIndex];
+            const isMatch = (currentPass === targetPassword);
+
+            // Cập nhật log
+            const div = document.createElement('div');
+            div.className = 'word-attempt ' + (isMatch ? 'success-try' : 'fail-try');
+            
+            // Giả lập hash check
+            const hashPreview = Math.random().toString(36).substring(7); 
+            
+            div.innerHTML = `<span>Trying: <b>${currentPass}</b></span> <span>[Hash:${hashPreview}...] ${isMatch ? 'MATCH!' : 'X'}</span>`;
+            
+            dictionaryLog.appendChild(div);
+            dictionaryLog.scrollTop = dictionaryLog.scrollHeight; // Auto scroll
+
+            // Cập nhật thống kê
+            attemptCount.textContent = currentIndex + 1;
+            const elapsed = (Date.now() - startTime) / 1000;
+            if (elapsed > 0) {
+                const rate = Math.round((currentIndex + 1) / elapsed);
+                speedDisplay.textContent = rate + " w/s";
+            }
+            
+            const progress = ((currentIndex + 1) / commonPasswords.length) * 100;
+            progressBar.style.width = progress + "%";
+
+            if (isMatch) {
+                stopAttack();
+                statusDisplay.textContent = "CRACKED";
+                foundPasswordDisplay.textContent = currentPass;
+                successOverlay.style.display = 'flex';
+            }
+
+            currentIndex++;
+        }
+
+        function resetDemo() {
+            successOverlay.style.display = 'none';
+            userPassInput.disabled = false;
+            userPassInput.value = '';
+            document.querySelector('.btn-set-pass').disabled = false;
+            targetStatus.innerHTML = `Trạng thái: <span style="color: #0f0">Đang chờ thiết lập...</span>`;
+            
+            // Reset biến
+            targetPassword = "";
+            currentIndex = 0;
+            dictionaryLog.innerHTML = '<div style="color: #555; text-align: center; margin-top: 50px;">[Dictionary file not loaded]</div>';
+            attemptCount.textContent = "0";
+            speedDisplay.textContent = "0 w/s";
+            progressBar.style.width = "0%";
+            btnStart.disabled = true;
+            btnStop.disabled = true;
+        }
+
+    </script>
+</body>
+</html>

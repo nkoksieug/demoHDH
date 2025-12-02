@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo Man-in-the-Middle Attack</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #1e1e1e;
+            color: #eee;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        header {
+            background-color: #111;
+            padding: 15px;
+            text-align: center;
+            border-bottom: 2px solid #444;
+            z-index: 10;
+        }
+
+        h1 { margin: 0; color: #00d2ff; }
+        .subtitle { font-size: 0.9rem; color: #aaa; margin-top: 5px; }
+
+        .main-stage {
+            flex: 1;
+            position: relative;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 50px;
+            background: radial-gradient(circle at center, #2a2a2a 0%, #1e1e1e 100%);
+        }
+
+        /* Các thiết bị (Node) */
+        .node {
+            width: 120px;
+            padding: 15px;
+            background: #333;
+            border-radius: 10px;
+            text-align: center;
+            position: relative;
+            border: 2px solid #555;
+            z-index: 2;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+            transition: transform 0.3s;
+        }
+
+        .node h3 { margin: 0 0 10px 0; font-size: 1.1rem; }
+        .node-icon { font-size: 3rem; display: block; margin-bottom: 10px; }
+        
+        /* Màu sắc đặc trưng */
+        .alice { border-color: #4caf50; color: #4caf50; }
+        .bob { border-color: #2196f3; color: #2196f3; }
+        .eve { 
+            border-color: #ff4444; 
+            color: #ff4444; 
+            transform: scale(1.1); 
+            border-width: 3px;
+            box-shadow: 0 0 30px rgba(255, 68, 68, 0.2);
+        }
+
+        /* Bong bóng chat */
+        .chat-bubble {
+            background: white;
+            color: black;
+            padding: 8px 12px;
+            border-radius: 15px;
+            position: absolute;
+            font-size: 0.8rem;
+            width: 140px;
+            display: none; /* Ẩn mặc định */
+            pointer-events: none;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            z-index: 20; /* Hiển thị trên mọi thứ */
+        }
+        .alice .chat-bubble { bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 10px; }
+        .bob .chat-bubble { bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 10px; }
+        .eve .chat-bubble { top: 100%; left: 50%; transform: translateX(-50%); margin-top: 10px; background: #ffebee; border: 1px solid #ff4444; }
+
+        /* Bảng điều khiển của Hacker */
+        .hacker-panel {
+            position: absolute;
+            bottom: -200px; /* Ẩn ban đầu */
+            left: 50%;
+            transform: translateX(-50%);
+            width: 400px;
+            background: #000;
+            border: 2px solid #ff4444;
+            border-radius: 8px 8px 0 0;
+            padding: 15px;
+            transition: bottom 0.5s ease;
+            z-index: 20;
+            box-shadow: 0 -10px 30px rgba(0,0,0,0.5);
+        }
+        .hacker-panel.active { bottom: 0; }
+
+        .hacker-title { color: #ff4444; font-family: monospace; border-bottom: 1px solid #ff4444; margin-bottom: 10px; padding-bottom: 5px; }
+        
+        .packet-interceptor {
+            background: #111;
+            border: 1px dashed #555;
+            padding: 10px;
+            margin-bottom: 10px;
+            font-family: monospace;
+            color: #0f0;
+        }
+
+        .hacker-controls {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .hacker-input {
+            flex: 1;
+            background: #222;
+            border: 1px solid #444;
+            color: white;
+            padding: 8px;
+            font-family: monospace;
+        }
+
+        .btn {
+            padding: 8px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+        .btn-hack { background: #ff4444; color: white; }
+        .btn-hack:hover { background: #cc0000; }
+        .btn-send { background: #4caf50; color: white; }
+        .btn-send:hover { background: #388e3c; }
+
+        /* Canvas nằm đè lên main-stage */
+        /* UPDATE: Tăng z-index lên 3 để vẽ đè lên các node, đảm bảo nhìn thấy gói tin */
+        #flowCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 3; 
+            pointer-events: none;
+        }
+
+        /* Control bar chung */
+        .control-bar {
+            background: #222;
+            padding: 15px;
+            text-align: center;
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            z-index: 10;
+        }
+
+        #logArea {
+            position: absolute;
+            top: 70px;
+            right: 20px;
+            width: 250px;
+            height: 150px;
+            background: rgba(0,0,0,0.7);
+            border: 1px solid #555;
+            color: #0f0;
+            font-family: monospace;
+            font-size: 0.8rem;
+            padding: 10px;
+            overflow-y: auto;
+            border-radius: 5px;
+            z-index: 5;
+        }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>DEMO: MAN-IN-THE-MIDDLE (MitM)</h1>
+        <p class="subtitle">Chương 16: Security - Tấn công xen giữa & Sửa đổi dữ liệu</p>
+    </header>
+
+    <div id="logArea">System Log:
+> Ready...</div>
+
+    <div class="main-stage">
+        <canvas id="flowCanvas"></canvas>
+
+        <!-- Alice -->
+        <div class="node alice" id="aliceNode">
+            <span class="node-icon">👩</span>
+            <h3>Alice</h3>
+            <div class="chat-bubble" id="aliceBubble">...</div>
+        </div>
+
+        <!-- Eve (Hacker) -->
+        <div class="node eve" id="eveNode" style="opacity: 0.3; filter: grayscale(100%);">
+            <span class="node-icon">🕵️</span>
+            <h3>Eve (MitM)</h3>
+            <div class="chat-bubble" id="eveBubble">Intercepting...</div>
+        </div>
+
+        <!-- Bob -->
+        <div class="node bob" id="bobNode">
+            <span class="node-icon">👨</span>
+            <h3>Bob</h3>
+            <div class="chat-bubble" id="bobBubble">...</div>
+        </div>
+    </div>
+
+    <!-- Hacker Panel -->
+    <div class="hacker-panel" id="hackerPanel">
+        <div class="hacker-title">☠️ MITM INTERCEPTOR TOOL v1.0</div>
+        <div style="font-size: 0.8rem; color: #aaa; margin-bottom: 5px;">Captured Packet Data:</div>
+        <div class="packet-interceptor" id="interceptedData">
+            [Waiting for packets...]
+        </div>
+        <div style="font-size: 0.8rem; color: #aaa; margin-bottom: 5px;">Modify Payload:</div>
+        <div class="hacker-controls">
+            <input type="text" class="hacker-input" id="hackInput" value="Chuyển 9999$">
+            <button class="btn btn-hack" onclick="forwardPacket()">FORWARD >></button>
+        </div>
+    </div>
+
+    <div class="control-bar">
+        <div style="display: flex; gap: 10px; align-items: center;">
+            <input type="text" id="aliceInput" placeholder="Nhập tin nhắn..." value="Chuyển 100$" 
+                   style="padding: 8px; border-radius: 4px; border: 1px solid #555; background: #333; color: white; width: 200px;">
+            <button class="btn btn-send" onclick="aliceSend()">Gửi tin (Alice)</button>
+        </div>
+        <div style="border-left: 1px solid #555; margin: 0 10px;"></div>
+        <button class="btn" style="background: #555; color: white;" id="toggleAttackBtn" onclick="toggleAttackMode()">💀 Bật chế độ Tấn công</button>
+    </div>
+
+    <script>
+        // Cấu hình Canvas
+        const canvas = document.getElementById('flowCanvas');
+        const ctx = canvas.getContext('2d');
+        let width, height;
+
+        // Trạng thái
+        let attackMode = false;
+        // UPDATE: Sử dụng mảng để chứa nhiều gói tin cùng lúc, tránh lỗi khi ấn liên tục
+        let packets = []; 
+        let interceptedPacket = null; 
+
+        // Elements
+        const aliceNode = document.getElementById('aliceNode');
+        const bobNode = document.getElementById('bobNode');
+        const eveNode = document.getElementById('eveNode');
+        const hackerPanel = document.getElementById('hackerPanel');
+        const toggleBtn = document.getElementById('toggleAttackBtn');
+        const logArea = document.getElementById('logArea');
+
+        // Resize function
+        function resize() {
+            width = canvas.width = document.querySelector('.main-stage').clientWidth;
+            height = canvas.height = document.querySelector('.main-stage').clientHeight;
+            drawConnections(); // Vẽ lại dây ngay khi resize
+        }
+        window.addEventListener('resize', resize);
+        // Gọi resize sau 100ms để đảm bảo layout đã ổn định
+        setTimeout(resize, 100);
+
+        // Helper: Log
+        function log(msg) {
+            logArea.innerHTML += `\n> ${msg}`;
+            logArea.scrollTop = logArea.scrollHeight;
+        }
+
+        // Helper: Get coordinates
+        function getCenter(element) {
+            const rect = element.getBoundingClientRect();
+            const stageRect = document.querySelector('.main-stage').getBoundingClientRect();
+            return {
+                x: rect.left + rect.width / 2 - stageRect.left,
+                y: rect.top + rect.height / 2 - stageRect.top
+            };
+        }
+
+        // Toggle Attack Mode
+        function toggleAttackMode() {
+            attackMode = !attackMode;
+            if (attackMode) {
+                eveNode.style.opacity = "1";
+                eveNode.style.filter = "none";
+                toggleBtn.style.background = "#ff4444";
+                toggleBtn.innerText = "💀 Tắt chế độ Tấn công";
+                log("Eve đã tham gia vào mạng (ARP Spoofing thành công).");
+            } else {
+                eveNode.style.opacity = "0.3";
+                eveNode.style.filter = "grayscale(100%)";
+                toggleBtn.style.background = "#555";
+                toggleBtn.innerText = "💀 Bật chế độ Tấn công";
+                hackerPanel.classList.remove('active');
+                log("Eve đã ngắt kết nối.");
+            }
+            drawConnections();
+        }
+
+        // Vẽ đường dây mạng
+        function drawConnections() {
+            ctx.clearRect(0, 0, width, height);
+            
+            // Chỉ vẽ nếu kích thước hợp lệ
+            if (!width || !height) return;
+
+            const a = getCenter(aliceNode);
+            const b = getCenter(bobNode);
+            const e = getCenter(eveNode);
+
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'round';
+            
+            // Luôn vẽ các gói tin trước khi xóa context (nhưng ở đây ta vẽ đè lên)
+            
+            if (attackMode) {
+                // Alice -> Eve -> Bob
+                ctx.strokeStyle = '#ff4444';
+                ctx.setLineDash([5, 5]); 
+                
+                ctx.beginPath();
+                ctx.moveTo(a.x, a.y);
+                ctx.lineTo(e.x, e.y);
+                ctx.lineTo(b.x, b.y);
+                ctx.stroke();
+            } else {
+                // Alice -> Bob (Direct)
+                ctx.strokeStyle = '#4caf50';
+                ctx.setLineDash([]); 
+                
+                ctx.beginPath();
+                ctx.moveTo(a.x, a.y);
+                ctx.lineTo(b.x, b.y);
+                ctx.stroke();
+            }
+        }
+
+        // Vòng lặp Animation
+        function animateLoop() {
+            // 1. Vẽ lại dây mạng (Xóa màn hình cũ)
+            drawConnections();
+
+            // 2. Cập nhật và vẽ tất cả gói tin
+            // Duyệt ngược để có thể xóa phần tử an toàn
+            for (let i = packets.length - 1; i >= 0; i--) {
+                const p = packets[i];
+                
+                // Di chuyển
+                const dx = p.targetX - p.x;
+                const dy = p.targetY - p.y;
+                const dist = Math.sqrt(dx*dx + dy*dy);
+
+                if (dist < p.speed) {
+                    // Đã đến đích: Xử lý logic và xóa khỏi mảng
+                    p.x = p.targetX;
+                    p.y = p.targetY;
+                    
+                    if (p.to === 'eve') {
+                        handleInterception(p.data);
+                    } else {
+                        handleReceive(p.data);
+                    }
+                    packets.splice(i, 1); // Xóa gói tin này
+                } else {
+                    // Tiếp tục bay
+                    p.x += (dx / dist) * p.speed;
+                    p.y += (dy / dist) * p.speed;
+                    
+                    // Vẽ
+                    drawPacket(p);
+                }
+            }
+
+            requestAnimationFrame(animateLoop);
+        }
+        
+        // Khởi chạy vòng lặp
+        requestAnimationFrame(animateLoop);
+
+
+        // --- LOGIC GỬI TIN ---
+
+        function showBubble(nodeId, text, duration = 2000) {
+            const bubble = document.getElementById(nodeId + 'Bubble');
+            bubble.innerText = text;
+            bubble.style.display = 'block';
+            setTimeout(() => {
+                // Chỉ ẩn nếu Eve không đang giữ gói tin (với trường hợp của Eve)
+                if (nodeId === 'eve' && interceptedPacket) return;
+                bubble.style.display = 'none';
+            }, duration);
+        }
+
+        function aliceSend() {
+            const msg = document.getElementById('aliceInput').value;
+            if (!msg) return;
+
+            log(`Alice gửi: "${msg}"`);
+            showBubble('alice', msg);
+
+            const start = getCenter(aliceNode);
+            const isInterception = attackMode;
+            const end = isInterception ? getCenter(eveNode) : getCenter(bobNode);
+
+            // UPDATE: Thêm gói tin mới vào mảng thay vì ghi đè biến
+            packets.push({
+                x: start.x,
+                y: start.y,
+                targetX: end.x,
+                targetY: end.y,
+                speed: 4,
+                data: msg,
+                type: 'normal', 
+                to: isInterception ? 'eve' : 'bob'
+            });
+        }
+
+        function drawPacket(pkt) {
+            ctx.fillStyle = pkt.type === 'malicious' ? '#ff4444' : '#fff';
+            ctx.beginPath();
+            ctx.arc(pkt.x, pkt.y, 8, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Viền cho dễ nhìn
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            // Icon thư
+            ctx.fillStyle = '#000';
+            ctx.font = '10px Arial';
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText('✉', pkt.x, pkt.y + 1);
+        }
+
+        // --- XỬ LÝ KHI ĐẾN ĐÍCH ---
+
+        function handleInterception(data) {
+            log("⚠️ GÓI TIN BỊ CHẶN BỞI EVE!");
+            showBubble('eve', "Got it!", 1000);
+            
+            hackerPanel.classList.add('active');
+            document.getElementById('interceptedData').innerText = `Content: "${data}"`;
+            
+            interceptedPacket = data; 
+        }
+
+        function forwardPacket() {
+            if (!interceptedPacket) return;
+
+            const newData = document.getElementById('hackInput').value;
+            log(`Eve chuyển tiếp gói tin: "${newData}"`);
+
+            hackerPanel.classList.remove('active');
+            document.getElementById('eveBubble').style.display = 'none';
+
+            const start = getCenter(eveNode);
+            const end = getCenter(bobNode);
+
+            // Eve gửi gói tin mới cho Bob
+            packets.push({
+                x: start.x,
+                y: start.y,
+                targetX: end.x,
+                targetY: end.y,
+                speed: 4,
+                data: newData,
+                type: 'malicious',
+                to: 'bob'
+            });
+
+            interceptedPacket = null;
+        }
+
+        function handleReceive(data) {
+            log(`Bob nhận được: "${data}"`);
+            showBubble('bob', data, 4000);
+            
+            bobNode.style.transform = "scale(1.1)";
+            setTimeout(() => bobNode.style.transform = "scale(1)", 200);
+
+            if (attackMode) {
+                bobNode.style.borderColor = "red";
+                setTimeout(() => bobNode.style.borderColor = "#2196f3", 2000);
+                log("❌ TÍNH TOÀN VẸN BỊ PHÁ VỠ!");
+            } else {
+                bobNode.style.borderColor = "#4caf50";
+                setTimeout(() => bobNode.style.borderColor = "#2196f3", 2000);
+                log("✅ Giao dịch an toàn.");
+            }
+        }
+
+    </script>
+</body>
+</html>

@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo Access Control Matrix - Protection</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #1e1e2e;
+            color: #cdd6f4;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        header {
+            background-color: #181825;
+            padding: 15px;
+            text-align: center;
+            border-bottom: 2px solid #313244;
+            flex-shrink: 0;
+        }
+
+        h1 { margin: 0; color: #f9e2af; font-size: 1.5rem; }
+        .subtitle { font-size: 0.9rem; color: #a6adc8; margin-top: 5px; }
+
+        .container {
+            display: flex;
+            flex: 1;
+            padding: 20px;
+            gap: 20px;
+            overflow: hidden;
+        }
+
+        /* --- Cột trái: Ma trận --- */
+        .matrix-panel {
+            flex: 2;
+            background-color: #181825;
+            border: 1px solid #313244;
+            border-radius: 8px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+
+        h2 { color: #89b4fa; font-size: 1.2rem; margin-top: 0; margin-bottom: 15px; border-bottom: 1px solid #313244; padding-bottom: 10px; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+
+        th, td {
+            padding: 12px;
+            text-align: center;
+            border: 1px solid #45475a;
+        }
+
+        th {
+            background-color: #313244;
+            color: #f38ba8; /* Objects color */
+            font-weight: bold;
+        }
+        th:first-child {
+            color: #a6e3a1; /* Domains color */
+            text-align: left;
+        }
+
+        .domain-row td:first-child {
+            font-weight: bold;
+            color: #a6e3a1;
+            text-align: left;
+            background-color: #1e1e2e;
+        }
+
+        .cell {
+            cursor: pointer;
+            transition: background 0.2s;
+            user-select: none;
+        }
+        .cell:hover { background-color: #313244; }
+
+        .perm-tag {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            margin: 1px;
+            font-weight: bold;
+        }
+        .perm-r { background-color: #89dceb; color: #1e1e2e; } /* Read */
+        .perm-w { background-color: #fab387; color: #1e1e2e; } /* Write */
+        .perm-x { background-color: #f9e2af; color: #1e1e2e; } /* Execute */
+        .no-perm { color: #585b70; font-style: italic; }
+
+        /* --- Cột phải: Kiểm tra quyền --- */
+        .test-panel {
+            flex: 1;
+            background-color: #181825;
+            border: 1px solid #313244;
+            border-radius: 8px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; color: #a6adc8; font-size: 0.9rem; }
+        select {
+            width: 100%;
+            padding: 10px;
+            background-color: #313244;
+            color: white;
+            border: 1px solid #45475a;
+            border-radius: 4px;
+            font-size: 1rem;
+        }
+
+        .btn-check {
+            width: 100%;
+            padding: 12px;
+            background-color: #cba6f7;
+            color: #1e1e2e;
+            border: none;
+            border-radius: 4px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+            margin-top: 10px;
+        }
+        .btn-check:hover { background-color: #b4befe; }
+
+        .result-box {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            font-weight: bold;
+            font-size: 1.2rem;
+            min-height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-color: #1e1e2e;
+            border: 2px dashed #45475a;
+            color: #585b70;
+        }
+        
+        .result-box.granted {
+            background-color: rgba(166, 227, 161, 0.2);
+            border-color: #a6e3a1;
+            color: #a6e3a1;
+        }
+        .result-box.denied {
+            background-color: rgba(243, 139, 168, 0.2);
+            border-color: #f38ba8;
+            color: #f38ba8;
+        }
+
+        /* Modal chỉnh sửa quyền */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        
+        .modal {
+            background: #1e1e2e;
+            padding: 20px;
+            border-radius: 8px;
+            border: 1px solid #89b4fa;
+            width: 300px;
+            text-align: center;
+        }
+        
+        .checkbox-group {
+            display: flex;
+            justify-content: space-around;
+            margin: 20px 0;
+        }
+        
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            cursor: pointer;
+        }
+
+        .btn-save {
+            background-color: #89b4fa;
+            color: #1e1e2e;
+            border: none; padding: 8px 20px;
+            border-radius: 4px; cursor: pointer; font-weight: bold;
+        }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>DEMO: ACCESS CONTROL MATRIX</h1>
+        <p class="subtitle">Môn: Hệ điều hành - Chương 17: Protection (Hình 17.5)</p>
+    </header>
+
+    <div class="container">
+        <!-- PANEL MA TRẬN -->
+        <div class="matrix-panel">
+            <h2>🛡️ Ma trận Quyền (Click ô để sửa)</h2>
+            <table id="accessMatrix">
+                <thead>
+                    <tr>
+                        <th>Domain \ Object</th>
+                        <th>File 1</th>
+                        <th>File 2</th>
+                        <th>File 3</th>
+                        <th>Printer</th>
+                    </tr>
+                </thead>
+                <tbody id="matrixBody">
+                    <!-- Rows generated by JS -->
+                </tbody>
+            </table>
+            <p style="font-size: 0.8rem; color: #6c7086; margin-top: 15px;">
+                * R: Read (Đọc) | W: Write (Ghi) | X: Execute (Thực thi)
+            </p>
+        </div>
+
+        <!-- PANEL KIỂM TRA -->
+        <div class="test-panel">
+            <h2>🔍 Kiểm tra Truy cập</h2>
+            
+            <div class="form-group">
+                <label>Chủ thể (Subject / Domain):</label>
+                <select id="selectSubject">
+                    <option value="0">Admin (Domain 1)</option>
+                    <option value="1">User A (Domain 2)</option>
+                    <option value="2">User B (Domain 3)</option>
+                    <option value="3">Guest (Domain 4)</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Hành động (Action):</label>
+                <select id="selectAction">
+                    <option value="R">Read (Đọc)</option>
+                    <option value="W">Write (Ghi)</option>
+                    <option value="X">Execute (Chạy)</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Đối tượng (Object):</label>
+                <select id="selectObject">
+                    <option value="0">File 1</option>
+                    <option value="1">File 2</option>
+                    <option value="2">File 3</option>
+                    <option value="3">Printer</option>
+                </select>
+            </div>
+
+            <button class="btn-check" onclick="checkAccess()">Kiểm tra Quyền</button>
+
+            <div id="resultBox" class="result-box">
+                Sẵn sàng kiểm tra...
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL EDIT -->
+    <div class="modal-overlay" id="editModal">
+        <div class="modal">
+            <h3 id="modalTitle" style="margin-top:0; color:#cdd6f4">Edit Permissions</h3>
+            <div class="checkbox-group">
+                <label class="checkbox-label"><input type="checkbox" id="cbR"> Read</label>
+                <label class="checkbox-label"><input type="checkbox" id="cbW"> Write</label>
+                <label class="checkbox-label"><input type="checkbox" id="cbX"> Execute</label>
+            </div>
+            <button class="btn-save" onclick="savePermissions()">Lưu thay đổi</button>
+        </div>
+    </div>
+
+    <script>
+        // Dữ liệu Ma trận (4 Domains x 4 Objects)
+        // Mỗi ô là mảng các quyền: ['R', 'W', 'X']
+        const domains = ["Admin", "User A", "User B", "Guest"];
+        const objects = ["File 1", "File 2", "File 3", "Printer"];
+        
+        // Khởi tạo ma trận với một số quyền mặc định (giống sách)
+        let matrixData = [
+            // Admin
+            [ ['R','W','X'], ['R','W'], ['R'], ['W'] ], 
+            // User A
+            [ ['R'], ['R'], [], [] ], 
+            // User B
+            [ [], ['R', 'W'], ['X'], ['W'] ], 
+            // Guest
+            [ [], [], [], [] ] 
+        ];
+
+        let editingRow = -1;
+        let editingCol = -1;
+
+        // Render bảng
+        function renderMatrix() {
+            const tbody = document.getElementById('matrixBody');
+            tbody.innerHTML = '';
+
+            domains.forEach((domain, rIndex) => {
+                const tr = document.createElement('tr');
+                tr.className = 'domain-row';
+                
+                // Cột tên Domain
+                const tdName = document.createElement('td');
+                tdName.textContent = domain;
+                tr.appendChild(tdName);
+
+                // Các ô quyền
+                matrixData[rIndex].forEach((perms, cIndex) => {
+                    const td = document.createElement('td');
+                    td.className = 'cell';
+                    td.onclick = () => openEditModal(rIndex, cIndex);
+                    
+                    if (perms.length === 0) {
+                        td.innerHTML = '<span class="no-perm">--</span>';
+                    } else {
+                        perms.forEach(p => {
+                            const tag = document.createElement('span');
+                            tag.className = `perm-tag perm-${p.toLowerCase()}`;
+                            tag.textContent = p;
+                            td.appendChild(tag);
+                        });
+                    }
+                    tr.appendChild(td);
+                });
+
+                tbody.appendChild(tr);
+            });
+        }
+
+        // Mở Modal chỉnh sửa
+        function openEditModal(r, c) {
+            editingRow = r;
+            editingCol = c;
+            const perms = matrixData[r][c];
+            
+            document.getElementById('modalTitle').textContent = `${domains[r]} → ${objects[c]}`;
+            document.getElementById('cbR').checked = perms.includes('R');
+            document.getElementById('cbW').checked = perms.includes('W');
+            document.getElementById('cbX').checked = perms.includes('X');
+            
+            document.getElementById('editModal').style.display = 'flex';
+        }
+
+        // Lưu quyền
+        function savePermissions() {
+            const newPerms = [];
+            if (document.getElementById('cbR').checked) newPerms.push('R');
+            if (document.getElementById('cbW').checked) newPerms.push('W');
+            if (document.getElementById('cbX').checked) newPerms.push('X');
+            
+            matrixData[editingRow][editingCol] = newPerms;
+            document.getElementById('editModal').style.display = 'none';
+            renderMatrix();
+            
+            // Reset result box
+            const resultBox = document.getElementById('resultBox');
+            resultBox.className = 'result-box';
+            resultBox.textContent = "Dữ liệu đã thay đổi. Vui lòng kiểm tra lại.";
+        }
+
+        // Hàm kiểm tra quyền (Core logic)
+        function checkAccess() {
+            const r = parseInt(document.getElementById('selectSubject').value);
+            const action = document.getElementById('selectAction').value;
+            const c = parseInt(document.getElementById('selectObject').value);
+
+            const currentPerms = matrixData[r][c];
+            const hasAccess = currentPerms.includes(action);
+
+            const resultBox = document.getElementById('resultBox');
+            const subjectName = domains[r];
+            const objectName = objects[c];
+            
+            if (hasAccess) {
+                resultBox.className = 'result-box granted';
+                resultBox.innerHTML = `✅ ACCESS GRANTED<br><span style="font-size:0.9rem; font-weight:normal">(${subjectName} được phép ${action} ${objectName})</span>`;
+            } else {
+                resultBox.className = 'result-box denied';
+                resultBox.innerHTML = `❌ ACCESS DENIED<br><span style="font-size:0.9rem; font-weight:normal">(${subjectName} KHÔNG có quyền ${action} ${objectName})</span>`;
+            }
+        }
+
+        // Đóng modal khi click ngoài
+        document.getElementById('editModal').addEventListener('click', (e) => {
+            if (e.target.id === 'editModal') {
+                document.getElementById('editModal').style.display = 'none';
+            }
+        });
+
+        // Init
+        renderMatrix();
+
+    </script>
+</body>
+</html>

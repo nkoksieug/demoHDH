@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo Port Scanning - Nmap Simulation (Random)</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0a0a0a;
+            color: #0f0;
+            font-family: 'Consolas', 'Courier New', monospace;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        header {
+            background-color: #111;
+            padding: 15px;
+            text-align: center;
+            border-bottom: 2px solid #333;
+            flex-shrink: 0;
+        }
+
+        h1 { margin: 0; font-size: 1.5rem; color: #00ffcc; text-shadow: 0 0 10px rgba(0, 255, 204, 0.5); }
+        .subtitle { font-size: 0.9rem; color: #888; }
+
+        .main-container {
+            display: flex;
+            flex: 1;
+            padding: 20px;
+            gap: 20px;
+            height: 100%;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+
+        .panel {
+            flex: 1;
+            border: 1px solid #333;
+            background-color: #111;
+            border-radius: 5px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+
+        h2 {
+            color: #fff;
+            font-size: 1.1rem;
+            margin-top: 0;
+            border-bottom: 1px solid #333;
+            padding-bottom: 10px;
+            text-align: center;
+        }
+
+        /* TARGET SYSTEM (SERVER) */
+        .server-rack {
+            flex: 1;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+            gap: 10px;
+            padding: 10px;
+            overflow-y: auto;
+            align-content: start;
+        }
+
+        .port-box {
+            background: #222;
+            border: 1px solid #444;
+            border-radius: 4px;
+            padding: 10px;
+            text-align: center;
+            font-size: 0.8rem;
+            transition: all 0.3s;
+            position: relative;
+        }
+
+        .port-box.scanning {
+            border-color: #ffff00;
+            box-shadow: 0 0 10px #ffff00;
+            background: #333;
+        }
+
+        .port-box.open {
+            border-color: #0f0;
+            color: #0f0;
+            background: rgba(0, 255, 0, 0.1);
+        }
+
+        .port-box.closed {
+            border-color: #f00;
+            color: #f00;
+            opacity: 0.5;
+        }
+
+        .port-number { font-size: 1.2rem; font-weight: bold; display: block; margin-bottom: 5px; }
+        .service-name { font-size: 0.7rem; color: #aaa; display: block; }
+
+        /* HACKER TERMINAL */
+        .terminal-window {
+            flex: 1;
+            background: #000;
+            color: #ccc;
+            padding: 10px;
+            font-family: 'Courier New', Courier, monospace;
+            overflow-y: auto;
+            border: 1px solid #333;
+            font-size: 0.9rem;
+        }
+
+        .cmd-line { color: #fff; }
+        .prompt { color: #0f0; margin-right: 10px; }
+        .scan-result { margin-top: 5px; display: block; }
+        .scan-result.open { color: #0f0; font-weight: bold; }
+        .scan-result.closed { color: #f00; }
+        .scan-progress { color: #ffff00; }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            justify-content: center;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            font-family: inherit;
+            text-transform: uppercase;
+        }
+        .btn-scan { background: #00ffcc; color: #000; }
+        .btn-scan:hover { background: #00ccaa; }
+        .btn-scan:disabled { background: #555; cursor: not-allowed; }
+        
+        .btn-reset { background: #ff4444; color: white; }
+        .btn-reset:hover { background: #cc0000; }
+
+        /* Visual effect: Scanning beam */
+        .scan-line {
+            position: absolute;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: #00ffcc;
+            box-shadow: 0 0 10px #00ffcc;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>DEMO: PORT SCANNING (RECONNAISSANCE)</h1>
+        <p class="subtitle">Môn: Hệ điều hành - Chương 16.3.3: Port Scanning</p>
+    </header>
+
+    <div class="main-container">
+        <!-- PANEL 1: TARGET SERVER -->
+        <div class="panel">
+            <h2>TARGET SERVER (Randomized)</h2>
+            <div class="server-rack" id="portContainer">
+                <!-- Ports will be generated here -->
+            </div>
+            <div class="scan-line" id="scanLine"></div>
+        </div>
+
+        <!-- PANEL 2: HACKER CONSOLE -->
+        <div class="panel">
+            <h2>ATTACKER CONSOLE (Nmap)</h2>
+            <div class="terminal-window" id="terminal">
+                <div>> nmap v7.92 ready...</div>
+                <div>> Waiting for target...</div>
+                <br>
+            </div>
+            
+            <div class="controls">
+                <button class="btn btn-scan" id="btnScan" onclick="startScan()">Start Scan</button>
+                <button class="btn btn-reset" onclick="resetDemo()">New Target / Reset</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Cấu hình danh sách cổng (Chỉ tên và số hiệu, trạng thái sẽ random)
+        const portsData = [
+            { port: 21, service: 'FTP' },
+            { port: 22, service: 'SSH' },
+            { port: 23, service: 'Telnet' },
+            { port: 25, service: 'SMTP' },
+            { port: 53, service: 'DNS' },
+            { port: 80, service: 'HTTP' },
+            { port: 110, service: 'POP3' },
+            { port: 135, service: 'RPC' },
+            { port: 139, service: 'NetBIOS' },
+            { port: 143, service: 'IMAP' },
+            { port: 443, service: 'HTTPS' },
+            { port: 445, service: 'SMB' },
+            { port: 993, service: 'IMAPS' },
+            { port: 995, service: 'POP3S' },
+            { port: 1433, service: 'MSSQL' },
+            { port: 3306, service: 'MySQL' },
+            { port: 3389, service: 'RDP' },
+            { port: 5432, service: 'PostgreSQL' },
+            { port: 8080, service: 'HTTP-Proxy' },
+            { port: 27017, service: 'MongoDB' }
+        ];
+
+        // Mảng chứa trạng thái hiện tại sau khi random
+        let currentPortsState = [];
+
+        const portContainer = document.getElementById('portContainer');
+        const terminal = document.getElementById('terminal');
+        const btnScan = document.getElementById('btnScan');
+        let isScanning = false;
+
+        // Hàm tạo trạng thái ngẫu nhiên
+        function randomizePorts() {
+            currentPortsState = portsData.map(p => {
+                // Tỷ lệ: 30% Open, 70% Closed
+                const isOpen = Math.random() < 0.3;
+                return { 
+                    ...p, 
+                    status: isOpen ? 'open' : 'closed' 
+                };
+            });
+            renderServerRack();
+            log('Target system initialized with NEW random port configuration.', 'info');
+        }
+
+        // Vẽ giao diện Server dựa trên trạng thái hiện tại
+        function renderServerRack() {
+            portContainer.innerHTML = '';
+            currentPortsState.forEach((p, index) => {
+                const div = document.createElement('div');
+                div.className = 'port-box'; // Reset class, chỉ để lại base
+                div.id = `port-${index}`;
+                div.innerHTML = `
+                    <span class="port-number">${p.port}</span>
+                    <span class="service-name">${p.service}</span>
+                `;
+                portContainer.appendChild(div);
+            });
+        }
+
+        // Hàm ghi log vào terminal
+        function log(msg, type = '') {
+            const div = document.createElement('div');
+            if (type === 'cmd') {
+                div.innerHTML = `<span class="prompt">root@kali:~#</span> <span class="cmd-line">${msg}</span>`;
+            } else if (type === 'result') {
+                div.className = 'scan-result';
+                div.innerHTML = msg;
+            } else if (type === 'info') {
+                div.style.color = '#888';
+                div.style.fontStyle = 'italic';
+                div.innerHTML = `> ${msg}`;
+            } else {
+                div.innerHTML = msg;
+            }
+            terminal.appendChild(div);
+            terminal.scrollTop = terminal.scrollHeight;
+        }
+
+        // Bắt đầu quét
+        async function startScan() {
+            if (isScanning) return;
+            isScanning = true;
+            btnScan.disabled = true;
+
+            // Xóa log cũ (giữ lại 1 vài dòng đầu cho đẹp nếu muốn, ở đây ta xóa sạch cho gọn)
+            terminal.innerHTML = '';
+            log('nmap -sS -T4 -p- 192.168.1.10', 'cmd');
+            log('Starting Nmap 7.92 at ' + new Date().toLocaleTimeString());
+            log('Nmap scan report for target-server (192.168.1.10)');
+            log('Host is up (0.0024s latency).');
+            log('Not shown: 980 closed tcp ports (reset)');
+            
+            const header = document.createElement('div');
+            header.innerHTML = '<br>PORT&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;STATE&nbsp;&nbsp;&nbsp;&nbsp;SERVICE';
+            header.style.borderBottom = '1px solid #555';
+            header.style.marginBottom = '5px';
+            terminal.appendChild(header);
+
+            // Duyệt qua từng cổng với độ trễ
+            for (let i = 0; i < currentPortsState.length; i++) {
+                await scanPort(i);
+            }
+
+            log('<br>Nmap done: 1 IP address (1 host up) scanned in 5.42 seconds');
+            isScanning = false;
+            btnScan.disabled = false;
+        }
+
+        // Mô phỏng quét 1 cổng
+        function scanPort(index) {
+            return new Promise(resolve => {
+                const portData = currentPortsState[index];
+                const portBox = document.getElementById(`port-${index}`);
+                
+                // Hiệu ứng đang quét (Vàng)
+                portBox.classList.add('scanning');
+                
+                // Cuộn nhẹ đến cổng đang quét nếu danh sách dài
+                // portBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+                setTimeout(() => {
+                    portBox.classList.remove('scanning');
+                    
+                    if (portData.status === 'open') {
+                        // Nếu mở -> Xanh lá
+                        portBox.classList.add('open');
+                        // Ghi log kết quả
+                        const portStr = (portData.port + '/tcp').padEnd(9, ' ');
+                        const stateStr = 'open'.padEnd(9, ' ');
+                        log(`<span class="open">${portStr}${stateStr}${portData.service}</span>`, 'result');
+                    } else {
+                        // Nếu đóng -> Đỏ
+                        portBox.classList.add('closed');
+                    }
+                    
+                    // Tốc độ quét: Random nhẹ để giống thật
+                    const delay = Math.floor(Math.random() * 200) + 100;
+                    setTimeout(resolve, delay); 
+                }, 300); // Thời gian hiển thị hiệu ứng quét
+            });
+        }
+
+        function resetDemo() {
+            // Reset UI Terminal
+            terminal.innerHTML = `
+                <div>> nmap v7.92 ready...</div>
+                <div>> Generating new target environment...</div>
+                <br>
+            `;
+            isScanning = false;
+            btnScan.disabled = false;
+            
+            // Random lại cổng và vẽ lại
+            randomizePorts();
+        }
+
+        // Khởi chạy ban đầu
+        randomizePorts();
+
+    </script>
+</body>
+</html>

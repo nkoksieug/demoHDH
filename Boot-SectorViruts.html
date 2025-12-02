@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo Boot-Sector Virus - Security Class</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Consolas', 'Courier New', monospace;
+            background-color: #111;
+            color: #eee;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        header {
+            background-color: #0a0a0a;
+            padding: 15px;
+            text-align: center;
+            border-bottom: 2px solid #333;
+            z-index: 10;
+        }
+
+        h1 { margin: 0; color: #ff4444; font-size: 1.4rem; }
+        .subtitle { font-size: 0.9rem; color: #888; margin-top: 5px; }
+
+        .main-container {
+            flex: 1;
+            display: flex;
+            position: relative;
+            background: #222;
+        }
+
+        /* Khu vực hiển thị Boot Process */
+        .boot-screen {
+            flex: 2;
+            background-color: #000;
+            padding: 20px;
+            overflow-y: auto;
+            border-right: 2px solid #333;
+            position: relative;
+        }
+
+        .log-entry { margin-bottom: 5px; font-size: 0.9rem; }
+        .log-time { color: #888; margin-right: 10px; }
+        .log-normal { color: #0f0; }
+        .log-virus { color: #ff4444; font-weight: bold; }
+        .log-system { color: #00ccff; }
+
+        /* Khu vực mô phỏng Phần cứng (RAM & Disk) */
+        .hardware-view {
+            flex: 1;
+            background-color: #1a1a1a;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .hardware-component {
+            background: #333;
+            border: 1px solid #555;
+            border-radius: 8px;
+            padding: 15px;
+            position: relative;
+        }
+
+        .component-title {
+            font-size: 1rem;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #ccc;
+            border-bottom: 1px solid #444;
+            padding-bottom: 5px;
+        }
+
+        /* RAM Memory Map */
+        .memory-map {
+            display: flex;
+            flex-direction: column;
+            height: 150px;
+            background: #222;
+            border: 1px solid #444;
+            position: relative;
+        }
+
+        .memory-block {
+            flex: 1;
+            border-bottom: 1px dashed #333;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.8rem;
+            color: #666;
+            transition: background 0.3s, color 0.3s;
+        }
+        .memory-block.infected {
+            background-color: rgba(255, 0, 0, 0.3);
+            color: #ff4444;
+            border-color: #ff4444;
+        }
+        .memory-block.system {
+            background-color: rgba(0, 255, 0, 0.1);
+            color: #0f0;
+        }
+
+        /* Disk Animation */
+        .disk-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100px;
+        }
+        
+        .disk {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            border: 4px solid #555;
+            position: relative;
+            animation: spin 2s linear infinite;
+            animation-play-state: paused;
+        }
+        .disk.spinning { animation-play-state: running; border-color: #0f0; }
+        .disk.infected { border-color: #ff4444; }
+
+        .disk::after {
+            content: '';
+            position: absolute;
+            top: 10px; left: 10px; right: 10px; bottom: 10px;
+            border-radius: 50%;
+            border: 2px dashed #777;
+        }
+
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+
+        /* Controls */
+        .control-bar {
+            background: #111;
+            padding: 15px;
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            border-top: 2px solid #333;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            font-family: inherit;
+            text-transform: uppercase;
+            transition: 0.2s;
+        }
+        
+        .btn-boot { background: #007bff; color: white; }
+        .btn-boot:hover { background: #0056b3; }
+        
+        .btn-infect { background: #ff4444; color: white; }
+        .btn-infect:hover { background: #cc0000; }
+        
+        .btn-insert { background: #ffc107; color: black; }
+        .btn-insert:hover { background: #e0a800; }
+
+        .status-badge {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: bold;
+            background: #333;
+            color: #aaa;
+        }
+        .status-badge.clean { background: #004400; color: #0f0; }
+        .status-badge.infected { background: #440000; color: #f00; }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>DEMO: BOOT-SECTOR VIRUS</h1>
+        <p class="subtitle">Môn: Hệ điều hành - Chương 16: Security (Hình 16.5)</p>
+    </header>
+
+    <div class="main-container">
+        <!-- BOOT SCREEN LOG -->
+        <div class="boot-screen" id="bootScreen">
+            <div class="log-entry log-system">System BIOS v4.20 initialized...</div>
+            <div class="log-entry log-system">Checking RAM... 4096MB OK</div>
+            <div class="log-entry log-system">Boot device: Hard Disk (HDD-0)</div>
+            <br>
+            <div id="bootLogs"></div>
+        </div>
+
+        <!-- HARDWARE SIMULATION -->
+        <div class="hardware-view">
+            
+            <!-- RAM -->
+            <div class="hardware-component">
+                <div class="component-title">SYSTEM MEMORY (RAM)</div>
+                <div class="status-badge clean" id="ramStatus">CLEAN</div>
+                <div class="memory-map">
+                    <div class="memory-block" id="mem-high">High Memory (Reserved)</div>
+                    <div class="memory-block" id="mem-os">Operating System Area</div>
+                    <div class="memory-block" id="mem-boot">Boot Sector Code</div>
+                    <div class="memory-block" id="mem-virus" style="opacity: 0.3;">[Unused Space]</div>
+                </div>
+            </div>
+
+            <!-- HARD DISK -->
+            <div class="hardware-component">
+                <div class="component-title">STORAGE (HDD/USB)</div>
+                <div class="status-badge clean" id="diskStatus">CLEAN</div>
+                <div class="disk-container">
+                    <div class="disk" id="diskIcon"></div>
+                </div>
+                <div style="text-align: center; margin-top: 10px; font-size: 0.8rem; color: #888;" id="diskLabel">
+                    System Hard Disk
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <div class="control-bar">
+        <button class="btn btn-infect" id="btnInfect" onclick="installVirus()">1. Cài Virus vào MBR</button>
+        <button class="btn btn-boot" id="btnBoot" onclick="startBoot()">2. Khởi động máy (Boot)</button>
+        <button class="btn btn-insert" id="btnInsert" onclick="insertUSB()" disabled>3. Cắm USB mới</button>
+        <button class="btn" onclick="resetSystem()" style="background: #555; color: white;">Reset</button>
+    </div>
+
+    <script>
+        // Trạng thái hệ thống
+        let isVirusInstalled = false;
+        let isBooted = false;
+        let isVirusActiveInRAM = false;
+        let bootInterval = null;
+
+        // Elements
+        const bootLogs = document.getElementById('bootLogs');
+        const diskIcon = document.getElementById('diskIcon');
+        const ramStatus = document.getElementById('ramStatus');
+        const diskStatus = document.getElementById('diskStatus');
+        const btnInsert = document.getElementById('btnInsert');
+        
+        const memBlocks = {
+            virus: document.getElementById('mem-virus'),
+            boot: document.getElementById('mem-boot'),
+            os: document.getElementById('mem-os')
+        };
+
+        // Hàm ghi log
+        function log(msg, type = 'log-normal') {
+            const div = document.createElement('div');
+            div.className = `log-entry ${type}`;
+            const time = new Date().toLocaleTimeString().split(' ')[0];
+            div.innerHTML = `<span class="log-time">[${time}]</span> ${msg}`;
+            bootLogs.appendChild(div);
+            
+            // Auto scroll
+            const screen = document.getElementById('bootScreen');
+            screen.scrollTop = screen.scrollHeight;
+        }
+
+        // 1. Cài Virus vào MBR (Master Boot Record)
+        function installVirus() {
+            if (isBooted) {
+                alert("Không thể sửa đổi MBR khi hệ điều hành đang chạy. Hãy Reset máy trước.");
+                return;
+            }
+            isVirusInstalled = true;
+            diskStatus.className = "status-badge infected";
+            diskStatus.innerText = "INFECTED (MBR)";
+            diskIcon.classList.add('infected');
+            
+            log("WARNING: Suspicious code written to Master Boot Record (Sector 0).", "log-virus");
+            log("Virus 'Stoned' has infected the boot sector.", "log-virus");
+            
+            document.getElementById('btnInfect').disabled = true;
+        }
+
+        // 2. Quy trình khởi động
+        function startBoot() {
+            if (isBooted) return;
+            isBooted = true;
+            bootLogs.innerHTML = ""; // Xóa log cũ
+            
+            document.getElementById('btnBoot').disabled = true;
+            document.getElementById('btnInfect').disabled = true;
+
+            diskIcon.classList.add('spinning');
+            
+            let steps = [];
+
+            if (isVirusInstalled) {
+                // Kịch bản CÓ Virus (Dựa trên hình 16.5 sách)
+                steps = [
+                    { msg: "BIOS: Reading Master Boot Record (MBR)...", delay: 500, action: () => {
+                        memBlocks.boot.style.background = "#333";
+                        memBlocks.boot.innerText = "Loading MBR...";
+                    }},
+                    { msg: "VIRUS: Boot Virus executed from MBR!", type: "log-virus", delay: 1500, action: () => {
+                        // Virus chiếm dụng RAM
+                        memBlocks.virus.style.opacity = "1";
+                        memBlocks.virus.className = "memory-block infected";
+                        memBlocks.virus.innerText = "VIRUS RESIDENT IN RAM";
+                        isVirusActiveInRAM = true;
+                        ramStatus.className = "status-badge infected";
+                        ramStatus.innerText = "INFECTED";
+                    }},
+                    { msg: "VIRUS: Decreasing available physical memory...", type: "log-virus", delay: 2500 },
+                    { msg: "VIRUS: Hooking Disk Interrupt (INT 13h)...", type: "log-virus", delay: 3500, action: () => {
+                        log("--> Virus now controls all disk access.", "log-virus");
+                    }},
+                    { msg: "SYSTEM: Loading Operating System Kernel...", type: "log-system", delay: 4500, action: () => {
+                        memBlocks.os.className = "memory-block system";
+                    }},
+                    { msg: "OS: Filesystem mounted.", delay: 5500 },
+                    { msg: "READY: System boot complete. Waiting for user...", type: "log-normal", delay: 6500, action: () => {
+                        diskIcon.classList.remove('spinning');
+                        btnInsert.disabled = false; // Cho phép cắm USB
+                    }}
+                ];
+            } else {
+                // Kịch bản KHÔNG Virus (Bình thường)
+                steps = [
+                    { msg: "BIOS: Reading Master Boot Record (MBR)...", delay: 500 },
+                    { msg: "MBR: Loading Boot Loader...", delay: 1000 },
+                    { msg: "SYSTEM: Loading Operating System Kernel...", type: "log-system", delay: 2000, action: () => {
+                        memBlocks.os.className = "memory-block system";
+                        ramStatus.className = "status-badge clean";
+                        ramStatus.innerText = "CLEAN";
+                    }},
+                    { msg: "OS: Filesystem mounted.", delay: 3000 },
+                    { msg: "READY: System boot complete.", type: "log-normal", delay: 4000, action: () => {
+                        diskIcon.classList.remove('spinning');
+                    }}
+                ];
+            }
+
+            // Chạy từng bước
+            let totalDelay = 0;
+            steps.forEach(step => {
+                setTimeout(() => {
+                    log(step.msg, step.type || 'log-normal');
+                    if (step.action) step.action();
+                }, step.delay);
+            });
+        }
+
+        // 3. Cắm USB (Lây lan)
+        function insertUSB() {
+            const usbLabel = "USB Drive (E:)";
+            document.getElementById('diskLabel').innerText = usbLabel;
+            diskStatus.className = "status-badge clean";
+            diskStatus.innerText = "CLEAN";
+            diskIcon.classList.remove('infected');
+            
+            log("HARDWARE: New USB device inserted.", "log-system");
+
+            if (isVirusActiveInRAM) {
+                setTimeout(() => {
+                    diskIcon.classList.add('spinning');
+                    log("VIRUS (INT 13h): Detected new disk access.", "log-virus");
+                }, 500);
+
+                setTimeout(() => {
+                    log("VIRUS: Writing copy of self to USB Boot Sector...", "log-virus");
+                    diskIcon.classList.add('infected');
+                    diskStatus.className = "status-badge infected";
+                    diskStatus.innerText = "INFECTED";
+                }, 1500);
+
+                setTimeout(() => {
+                    log("VIRUS: USB Drive is now infected!", "log-virus");
+                    diskIcon.classList.remove('spinning');
+                }, 2500);
+            } else {
+                log("OS: USB Drive mounted successfully.", "log-normal");
+            }
+        }
+
+        function resetSystem() {
+            location.reload();
+        }
+
+    </script>
+</body>
+</html>
